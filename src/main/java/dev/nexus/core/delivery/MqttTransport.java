@@ -90,7 +90,11 @@ public class MqttTransport {
                     else if (parts[4].equals("state")) delivery.state(parts[3], body);
                 } catch (RuntimeException e) {
                     // Do not log message bodies or server credentials on malformed network input.
-                    LOG.warn("MQTT input rejected: {}", e.getClass().getSimpleName());
+                    // 摄入层原因码：异常携带的领域码优先，否则按异常类归并（ARCH-O1/R4）。
+                    String reason = e.getMessage()!=null && e.getMessage().matches("[a-z][a-z0-9_]{2,40}")
+                        ? e.getMessage() : reasonFor(e);
+                    LOG.warn("MQTT input rejected: reasonCode={} topic={} digest={} type={}",
+                        reason, topic, payloadDigest(message.getPayload()), e.getClass().getSimpleName());
                 }
             }
         });
@@ -114,6 +118,24 @@ public class MqttTransport {
         } catch (MqttException e) {
             ready = false;
             lastError = "connect_failed";
+        }
+    }
+
+    /** 异常类名映射到摄入层稳定原因码；领域码已在异常消息里时由调用方优先使用。 */
+    private static String reasonFor(RuntimeException e) {
+        if (e instanceof NullPointerException) return "missing_field";
+        if (e instanceof ClassCastException || e instanceof NumberFormatException) return "type_mismatch";
+        if (e instanceof IllegalArgumentException) return "invalid_input";
+        return "malformed_input";
+    }
+
+    /** 只取 payload 的不可逆摘要（前 8 字节 SHA-256 十六进制），不落消息体与凭据。 */
+    private static String payloadDigest(byte[] payload) {
+        try {
+            var digest = java.security.MessageDigest.getInstance("SHA-256");
+            return java.util.HexFormat.of().formatHex(digest.digest(payload), 0, 8);
+        } catch (java.security.NoSuchAlgorithmException e) {
+            return "unavailable";
         }
     }
 

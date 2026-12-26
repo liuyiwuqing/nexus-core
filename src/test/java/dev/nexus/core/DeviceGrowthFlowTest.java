@@ -139,7 +139,7 @@ class DeviceGrowthFlowTest {
             for(String body:new String[]{valid.replace(id,"growth-spy"),valid.replace("\"coins\":999","\"coins\":-1"),
                 valid.replace("\"reportSequence\":99","\"reportSequence\":1.5"),valid.replace("\"revision\":7","\"revision\":7,\"revision\":7"),
                 valid.replace("\"experienceToNext\":128","\"experienceToNext\":75"),valid.replace("\"taskClaimed\":0","\"taskClaimed\":2"),
-                valid.replace("\"schemaVersion\":1","\"unknown\":true,\"schemaVersion\":1"),valid+" {}"})send(owner,id,body);
+                valid+" {}"})send(owner,id,body);
             send(spy,id,valid);send(owner,id,snapshot(id,FIRST_BOOT,1,now,72));
             assertThat(await(id,v->v.path("snapshot").path("reportSequence").asInt()==1).path("snapshot").path("growth").path("coins").asInt()).isEqualTo(72);
             owner.disconnect();spy.disconnect();

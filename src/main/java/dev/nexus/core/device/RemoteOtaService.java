@@ -16,6 +16,7 @@ import tools.jackson.databind.ObjectMapper;
 /** Durable commands and device observations are separate: delivery never proves an image is healthy. */
 @Service
 public class RemoteOtaService {
+    private static final org.slf4j.Logger LOG=org.slf4j.LoggerFactory.getLogger(RemoteOtaService.class);
     private static final Set<String> TERMINAL=Set.of("healthy","failed","rejected","expired","interrupted","rolled_back");
     private final JdbcTemplate db;
     private final ObjectMapper json;
@@ -27,6 +28,10 @@ public class RemoteOtaService {
         this.db=db;this.json=json;this.enabled=enabled;this.lifetime=lifetime;this.retrySeconds=retrySeconds;
     }
     public boolean enabled(){return enabled;}
+    private void logUnknown(String device) {
+        var unknown=ManagementCodec.nextUnknown();
+        if(!unknown.isEmpty())LOG.warn("ota_status accepted with unknown fields: device={} fields={}",device,unknown);
+    }
     private void requireEnabled(){if(!enabled)throw new ResponseStatusException(HttpStatus.NOT_FOUND,"ota_management_disabled");}
     private void lock(String device) {
         if(db.queryForList("SELECT device_id FROM devices WHERE device_id=? FOR UPDATE",device).isEmpty())
@@ -203,7 +208,7 @@ public class RemoteOtaService {
     }
     @Transactional
     public void observation(String device,byte[] bytes,boolean retained) {
-        if(!enabled||retained)return;var value=RemoteOtaCodec.observation(device,bytes);
+        if(!enabled||retained)return;var value=RemoteOtaCodec.observation(device,bytes);logUnknown(device);
         if(db.queryForList("SELECT device_id FROM devices WHERE device_id=? FOR UPDATE",device).isEmpty())return;
         var previousObservation=current(device);String boot=value.path("bootId").asText();
         if(previousObservation!=null&&!previousObservation.path("bootId").asText().equals(boot)&&db.queryForObject("SELECT count(*) FROM device_ota_boots WHERE device_id=? AND boot_id=?",Integer.class,device,boot)>0)return;

@@ -15,6 +15,7 @@ import tools.jackson.databind.ObjectMapper;
 
 @Service
 public class CompanionService {
+    private static final org.slf4j.Logger LOG=org.slf4j.LoggerFactory.getLogger(CompanionService.class);
     private final JdbcTemplate db;
     private final ObjectMapper json;
     private final boolean enabled;
@@ -22,6 +23,10 @@ public class CompanionService {
         this.db=db;this.json=json;this.enabled=enabled;
     }
     public boolean enabled(){return enabled;}
+    private void logUnknown(String topic,String device) {
+        var unknown=ManagementCodec.nextUnknown();
+        if(!unknown.isEmpty())LOG.warn("{} accepted with unknown fields: device={} fields={}",topic,device,unknown);
+    }
     private JsonNode current(String device) {
         var rows=db.queryForList("SELECT body::text FROM device_companion_observations WHERE device_id=?",device);
         return rows.isEmpty()?null:json.readTree((String)rows.getFirst().get("body"));
@@ -107,6 +112,7 @@ public class CompanionService {
     public void observation(String device,byte[] bytes,boolean retained) {
         if(!enabled||retained)return;
         var value=CompanionCodec.snapshot(device,bytes);
+        logUnknown("companion_status",device);
         if(db.queryForList("SELECT device_id FROM devices WHERE device_id=? AND enabled FOR UPDATE",device).isEmpty())return;
         var old=current(device);String boot=value.path("bootId").asText();long observed=value.path("observedAt").asLong();
         if(old!=null) {

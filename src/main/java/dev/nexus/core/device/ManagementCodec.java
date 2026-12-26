@@ -18,15 +18,44 @@ final class ManagementCodec {
         .streamReadConstraints(StreamReadConstraints.builder().maxNestingDepth(6).maxStringLength(1200).build()).build())
         .enable(DeserializationFeature.FAIL_ON_TRAILING_TOKENS).build();
     private ManagementCodec() {}
+    /** 字段校验异常的公开描述：领域 reasonCode 供日志与 400 响应复用（R4）。 */
+    static final class StrictException extends IllegalArgumentException {
+        StrictException(String reason){super(reason);}
+    }
+    /** 未知字段按模式判定：默认容忍（O1），仅 HTTP 入站请求可临时切回严格拒收。 */
+    private static final ThreadLocal<Boolean> strictUnknown=ThreadLocal.withInitial(()->Boolean.FALSE);
+    static void beginStrictUnknown(){strictUnknown.set(Boolean.TRUE);}
+    static void endStrictUnknown(){strictUnknown.remove();}
+    static boolean strictUnknown(){return Boolean.TRUE.equals(strictUnknown.get());}
 
     static JsonNode parse(byte[] bytes,int limit) {
+        resetUnknown(); /* 每条消息从干净状态开始收集未知字段，不沿用上一条的残留。 */
         if(bytes.length==0||bytes.length>limit)throw new IllegalArgumentException("invalid_management_size");
         try { return JSON.readTree(bytes); }
         catch(RuntimeException ignored) { throw new IllegalArgumentException("invalid_management_json"); }
     }
+    /* 契约容忍：未知字段只记录不拒收（required/optional 之外进入 nextUnknown()，ARCH-O1）。
+     * 必填缺失与已声明字段的类型/范围/枚举仍由各 codec 严格校验；嵌套对象的未知键同样记录。 */
+    /* 当前线程最近一次 fields() 收集到的未知字段名。每次 parse 开头清零，不跨消息泄漏。 */
+    private static final ThreadLocal<Set<String>> lastUnknown=new ThreadLocal<>();
+    static void resetUnknown() { lastUnknown.set(Set.of()); }
+    /** 取走并清空本次解析收集到的未知字段（调用方写入结构化日志/审计）。 */
+    static Set<String> nextUnknown() {
+        Set<String> v=lastUnknown.get();
+        lastUnknown.set(Set.of());
+        return v==null?Set.of():v;
+    }
+    /** 兼容视图：最近一次收集到的未知字段（不清空）。 */
+    static Set<String> unknownFields() { return lastUnknown.get()==null?Set.of():lastUnknown.get(); }
     static void fields(JsonNode value,Set<String> required,Set<String> optional) {
-        if(!value.isObject()||!value.propertyNames().containsAll(required))throw new IllegalArgumentException("missing_management_field");
-        for(String key:value.propertyNames())if(!required.contains(key)&&!optional.contains(key))throw new IllegalArgumentException("unknown_management_field");
+        if(!value.isObject()||!value.propertyNames().containsAll(required))throw new StrictException("missing_management_field");
+        Set<String> extra=new java.util.LinkedHashSet<>();
+        for(String key:value.propertyNames())if(!required.contains(key)&&!optional.contains(key))extra.add(key);
+        if(extra.isEmpty())return;
+        if(strictUnknown())throw new StrictException("unknown_management_field");
+        Set<String> merged=new java.util.LinkedHashSet<>(unknownFields());
+        merged.addAll(extra);
+        lastUnknown.set(java.util.Collections.unmodifiableSet(merged));
     }
     static long integer(JsonNode value,long min,long max) {
         if(value==null||!value.isIntegralNumber()||!value.canConvertToLong()||value.longValue()<min||value.longValue()>max)

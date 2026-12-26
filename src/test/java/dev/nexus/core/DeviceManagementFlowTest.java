@@ -390,7 +390,6 @@ class DeviceManagementFlowTest {
             d.publish("nexus/v1/devices/"+id+"/telemetry",at(telemetry(id,0,config),barrier).getBytes(StandardCharsets.UTF_8),1,true);
             awaitObserved(id,barrier);
             for(String broken:new String[]{
-                config.replace("\"idleBrightness\":50","\"idleBrightness\":50,\"ghost\":1"),
                 config.replace("\"sfxVolume\":35","\"sfxVolume\":101"),
                 config.replace("\"timeoutS\":120","\"timeoutS\":3601")}) {
                 d.publish("nexus/v1/devices/"+id+"/telemetry",at(telemetry(id,0,broken),barrier+1).getBytes(StandardCharsets.UTF_8),1,true);
@@ -399,6 +398,15 @@ class DeviceManagementFlowTest {
                 assertThat(view.path("observedAt").asLong()).withFailMessage("坏配置不该入库: "+broken).isEqualTo(barrier);
                 assertThat(view.path("config").path("screen").path("timeoutS").asInt()).isEqualTo(120);
             }
+            // 未知字段容忍（ARCH-O1）：带未知键的遥测不再整条拒收，已声明字段照常入库，未知键不落库。
+            long tolerated=barrier+2;
+            d.publish("nexus/v1/devices/"+id+"/telemetry",at(telemetry(id,0,
+                config.replace("\"idleBrightness\":50","\"idleBrightness\":50,\"ghost\":1")),tolerated).getBytes(StandardCharsets.UTF_8),1,true);
+            awaitObserved(id,tolerated);
+            var after=json.readTree(request("GET","devices/"+id+"/management","",TOKEN).body()).path("telemetry");
+            assertThat(after.path("observedAt").asLong()).isEqualTo(tolerated);
+            assertThat(after.path("config").path("screen").path("idleBrightness").asInt()).isEqualTo(50);
+            assertThat(after.path("config").path("screen").has("ghost")).isFalse();
             d.disconnect();
         }
     }

@@ -31,3 +31,12 @@ HTTP GET `/api/v1/devices/{deviceId}/companion` 返回 enabled/online/fresh、�
 角色采用与设备相同的瓷白/墨绿/薄荷配色和轮廓，网页SVG显示实际穿戴与摆件；呼吸、眨眼和本地招手均支持系统减少动态。三游戏纪录和最近8条设备里程碑只读显示，未校时时不编造日期。
 
 验证：Vue类型与83个样式token检查、Vite构建通过。`python3 tools/run_local.py build` 全量196项测试0失败、6项按环境跳过；最终页面修改后再次检查构建并打包（`MAVEN_ARGS=-DskipTests python3 tools/run_local.py build`）通过。Playwright使用本机Chrome、隔离HTTP fixture与伙伴端点边界数据，验证1440×1000和390×844、在线/离线草案、CAS冲突、202等待与applied确认、回忆、原CORE专注入口、手机设备选择、键盘和减少动态；无页面运行异常。Browser插件未提供，采用现有Playwright依赖，未新增项目依赖。截图在 `/tmp/qitomo-desktop.png`、`/tmp/qitomo-mobile.png`，测试脚本 `/tmp/qitomo-browser.cjs`；页面测试不代表真实设备或部署验收。
+
+## 摄入层未知字段容忍（2026-12-26，ARCH-O1）
+
+设备经 MQTT 上报的管理类消息（`telemetry` / `companion_status` / `growth_status` / `ota_status` / `appearance_acks` / `config_acks` / `ota_acks` / `acks` / `state`）不再因未知字段整条拒收：`ManagementCodec.fields()` 把 required/optional 之外的键记入线程级旁路，可声明字段的类型、范围、枚举与缺失必填仍严格校验；未知键不落库（CORE 回写的规范化 JSON 只含已知字段），`CompanionCodec` 等仍按 schema 校验、不编造默认值。
+
+- HTTP 入站请求保持原有契约：`POST devices/{id}/management/config-requests`、`POST devices/{id}/companion/appearance`、`POST ota/releases`、`POST devices/{id}/ota/deployments`（含 `reboot`）在控制器入口临时开启 `strictUnknown`，未知键仍 400 `unknown_management_field`。
+- 摄入失败日志改记稳定原因码与定位信息：`MQTT input rejected: reasonCode=<领域码或 missing_field/type_mismatch/invalid_input/malformed_input> topic=... digest=<payload SHA-256 前 8 字节> type=<异常类>`，不落消息体与凭据。
+- 未知字段留在审计与日志：`telemetry` 接受后若带未知键且含 `config`，向该设备最新一条 `device_config_requests` 写 `device_config_audit`（`actor=core`、`event=unknown_fields`、`detail=telemetry:<字段,列表>`），并输出 `telemetry/companion_status/growth_status/ota_status accepted with unknown fields: device=... fields=[...]` WARN 日志。
+- 验证：`mvn -o -Dtest=DeviceManagementFlowTest,CompanionFlowTest,DeviceGrowthFlowTest,RemoteOtaFlowTest test` 29 项通过（4 项按环境跳过）；`DeviceManagementFlowTest.telemetryKeepsFirmwareSettingsFieldsAndRejectsBadOnes` 新增未知键遥测仍入库、未知键不落库断言；固件 `04` 契约 schema 的 `additionalProperties:false` 未改（未知字段容忍只作用于 CORE 摄入层）。无真实设备与部署验收。

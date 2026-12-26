@@ -7,6 +7,8 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import dev.nexus.core.web.ApiRows;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpStatus;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -18,6 +20,7 @@ import tools.jackson.databind.ObjectMapper;
 
 @Service
 public class DeviceManagementService {
+    private static final Logger LOG=LoggerFactory.getLogger(DeviceManagementService.class);
     private final JdbcTemplate db;
     private final ObjectMapper json;
     private final TelemetryHistoryService history;
@@ -166,7 +169,14 @@ public class DeviceManagementService {
     @Transactional
     public void telemetry(String device,byte[] bytes) {
         var value=ManagementCodec.telemetry(device,bytes);
+        var unknown=ManagementCodec.nextUnknown();
+        if(!unknown.isEmpty())LOG.warn("telemetry accepted with unknown fields: device={} fields={}",device,unknown);
         if(db.queryForList("SELECT device_id FROM devices WHERE device_id=? FOR UPDATE",device).isEmpty())return;
+        if(!unknown.isEmpty()&&value.has("config")) {
+            // 未知字段审计：挂到该设备最新一条配置请求上（审计表外键指向 device_config_requests）。
+            var latest=db.queryForList("SELECT request_id FROM device_config_requests WHERE device_id=? ORDER BY created_at DESC LIMIT 1",String.class,device);
+            if(!latest.isEmpty())audit(device,latest.getFirst(),"core","unknown_fields","telemetry:"+String.join(",",unknown));
+        }
         history.record(device,value);
         // Retained summaries are historical observations; only state/LWT owns online/last_seen.
         int changed=db.update("""
