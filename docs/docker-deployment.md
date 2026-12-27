@@ -100,10 +100,12 @@ python3 tools/test_docker_deployment.py \
 
 最后一条使用随机 `nexus-smoke-*` 项目、全新临时凭据/卷、127.0.0.1 随机端口和 `localhost` 私有 CA，检查真实 HTTPS/静态资源/鉴权、MQTT TLS、私有端口、非 root 只读进程、字面 env、容器重建保留消息、Broker 中断与健康恢复。没有注册设备，测试消息只留在隔离库。结束时仅删除该随机项目的卷/网络和自己的私有输出；失败诊断留在忽略的 `target/`，不读取真实部署配置。
 
-[Docker workflow](../.github/workflows/docker-deployment.yml)在 Ubuntu 24.04 构建同一源码镜像并执行 CLI/真实 Compose 检查；只使用临时测试凭据，不发布镜像，也不连接目标服务器。远程状态需以具体运行记录核对，不能由本地结果推断。
+[Docker workflow](../.github/workflows/docker-deployment.yml)在 Ubuntu 24.04 运行两个独立 job：`docker-compose` 构建同一源码镜像并执行 CLI/真实 Compose/1Panel 初始化检查；`maven-verify` 用 Temurin 21 + Node 24 执行前端 `npm ci`/`check`/`build` 与完整 `mvn verify`（Testcontainers 隔离 PostgreSQL/Mosquitto），并保存 surefire 报告。只使用临时测试凭据，不发布镜像，也不连接目标服务器；`maven-verify` 中需要同级 `../mac-bridge/bridge.py` 的真实 bridge 用例在缺少该目录时跳过（其余测试照常）。远程状态需以具体运行记录核对，不能由本地结果推断。
 
 实际执行结果及配套提交在 04 的 [任务台账](../../04-ai-desktop-pet/docs/18-requirements-and-progress.md)记录。源码构建、本地 Docker、远程 CI、公网 DNS/证书、目标机资源、真实供应商和设备验收分别判断。
 
 2026-11-13 本地：CLI 11 项通过，前端类型检查/构建与 Maven verify 退出 0（67 条中 62 通过、5 条可选环境跳过，0 失败/错误）；实际源码 Docker 镜像为 `linux/arm64`，隔离 Compose 六组检查通过。报告和日志保留在忽略目录 `target/docker-smoke.json`、`target/docker-*.log`。初次 MQTT 严格校验发现新 CA 缺少 keyUsage，先由 `openssl verify -x509_strict` 复现，补齐新证书约束后通过；已有凭据/CA 未变。随后修正验证脚本读取列表主键为既有 `messageId`，重跑整套检查通过，没有修改业务 API。
 
 CORE `9026e41` 已推送并核对远端；对应 [Docker CI 43398869944](https://github.com/liuyiwuqing/nexus-core/actions/runs/43398869944) 已完成且 `docker-compose` job/全部步骤 success，远程 CLI 11 项、源码镜像及六组实际 Compose 检查通过。该 workflow 不运行宿主完整 Maven 集成套件，62 通过/5 跳过仍是上述本地证据。04 配套部署索引/台账 `5f9c15c` 已推送；本段仅补 CI 记录，不改变已验证的实现或配置。
+
+2026-12-27 起 `maven-verify` 纳入远程 CI：提交 `8b33b78` 首次运行 [52123647311](https://github.com/liuyiwuqing/nexus-core/actions/runs/52123647311) 的 `docker-compose` success，`maven-verify` 在 `InboxFlowTest` 失败（CI 无同级 `../mac-bridge/bridge.py`，bridge fixture 无法启动）；`9deabb3` 将真实 bridge 用例改为缺少该目录时按 JUnit assumption 跳过，并在 `nexus.bridge.enabled=false` 下运行其余用例，本机（有同级目录）`InboxFlowTest` 17 项通过。最终运行 [52124198602](https://github.com/liuyiwuqing/nexus-core/actions/runs/52124198602) 两个 job 均 success：`maven-verify` 3m47s、`Tests run: 201, Failures: 0, Errors: 0, Skipped: 7`（原 6 项环境跳过 + 1 项 bridge 同级目录跳过），`BUILD SUCCESS`；未改业务代码或接口契约。
