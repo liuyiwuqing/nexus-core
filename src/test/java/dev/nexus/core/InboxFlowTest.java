@@ -132,10 +132,12 @@ class InboxFlowTest {
     static final AtomicInteger MEMORY_DELETES = new AtomicInteger();
     static final java.util.concurrent.atomic.AtomicReference<String> MEMORY_URI=new java.util.concurrent.atomic.AtomicReference<>("");
     static final HttpServer MEMORY = memoryServer();
-    static final BridgeFixture BRIDGE = bridgeServer();
+    static final BridgeFixture BRIDGE = bridgeServerOrNull();
 
     record BridgeFixture(Process process, int port, java.nio.file.Path directory) {}
-    static BridgeFixture bridgeServer() {
+    static BridgeFixture bridgeServerOrNull() {
+        // The real bridge fixture is a sibling checkout kept outside this repository; CI may not have it.
+        if (!java.nio.file.Files.isRegularFile(java.nio.file.Path.of("../mac-bridge/bridge.py"))) return null;
         try {
             var directory = java.nio.file.Files.createTempDirectory("nexus-bridge-contract-");
             var config = directory.resolve("config.json");
@@ -260,9 +262,12 @@ class InboxFlowTest {
     }
 
     @AfterAll static void closeHaloFixture() throws Exception {
-        HALO.stop(0); MODEL.stop(0); MEMORY.stop(0); BRIDGE.process().destroy(); BRIDGE.process().waitFor(3, TimeUnit.SECONDS);
-        try (var files = java.nio.file.Files.walk(BRIDGE.directory())) {
-            for (var file : files.sorted(java.util.Comparator.reverseOrder()).toList()) java.nio.file.Files.deleteIfExists(file);
+        HALO.stop(0); MODEL.stop(0); MEMORY.stop(0);
+        if (BRIDGE != null) {
+            BRIDGE.process().destroy(); BRIDGE.process().waitFor(3, TimeUnit.SECONDS);
+            try (var files = java.nio.file.Files.walk(BRIDGE.directory())) {
+                for (var file : files.sorted(java.util.Comparator.reverseOrder()).toList()) java.nio.file.Files.deleteIfExists(file);
+            }
         }
     }
 
@@ -295,9 +300,9 @@ class InboxFlowTest {
         p.add("nexus.memory.peer", () -> "nexus-pet-tests");
         p.add("nexus.memory.tick-ms", () -> "100");
         p.add("nexus.memory.maintenance-ms", () -> "100");
-        p.add("nexus.bridge.enabled", () -> "true");
-        p.add("nexus.bridge.url", () -> "http://127.0.0.1:" + BRIDGE.port() + "/");
-        p.add("nexus.bridge.token", () -> "bridge-integration-token-at-least-32-characters");
+        p.add("nexus.bridge.enabled", () -> BRIDGE == null ? "false" : "true");
+        p.add("nexus.bridge.url", () -> BRIDGE == null ? "" : "http://127.0.0.1:" + BRIDGE.port() + "/");
+        p.add("nexus.bridge.token", () -> BRIDGE == null ? "" : "bridge-integration-token-at-least-32-characters");
         p.add("nexus.tools.tick-ms", () -> "100");
         p.add("nexus.automation.tick-ms", () -> "100");
     }
@@ -378,6 +383,7 @@ class InboxFlowTest {
 
     @Test
     void toolJobsUseTheRealBridgeAndBindConfirmationToExactArguments() throws Exception {
+        org.junit.jupiter.api.Assumptions.assumeTrue(BRIDGE != null, "Requires ../mac-bridge/bridge.py sibling checkout");
         var tools = request("GET", "/api/v1/tools", "", TOKEN);
         assertThat(tools.statusCode()).isEqualTo(200);
         assertThat(json.readTree(tools.body()).path("state").asText()).isEqualTo("ready");
