@@ -132,19 +132,23 @@ class InboxFlowTest {
     static final AtomicInteger MEMORY_DELETES = new AtomicInteger();
     static final java.util.concurrent.atomic.AtomicReference<String> MEMORY_URI=new java.util.concurrent.atomic.AtomicReference<>("");
     static final HttpServer MEMORY = memoryServer();
-    static final BridgeFixture BRIDGE = bridgeServerOrNull();
+    static final BridgeFixture BRIDGE = bridgeServer();
 
     record BridgeFixture(Process process, int port, java.nio.file.Path directory) {}
-    static BridgeFixture bridgeServerOrNull() {
-        // The real bridge fixture is a sibling checkout kept outside this repository; CI may not have it.
-        if (!java.nio.file.Files.isRegularFile(java.nio.file.Path.of("../mac-bridge/bridge.py"))) return null;
+    static java.nio.file.Path bridgeScript() {
+        // 默认使用仓库内的 bridge 测试固件快照，CI 与本地一致；可用 NEXUS_BRIDGE_SCRIPT 指向独立 mac-bridge 工程。
+        String override = System.getenv("NEXUS_BRIDGE_SCRIPT");
+        if (override != null && !override.isBlank()) return java.nio.file.Path.of(override);
+        return java.nio.file.Path.of("src/test/resources/bridge-fixture/bridge.py");
+    }
+    static BridgeFixture bridgeServer() {
         try {
             var directory = java.nio.file.Files.createTempDirectory("nexus-bridge-contract-");
             var config = directory.resolve("config.json");
             java.nio.file.Files.writeString(config, "{\"token\":\"bridge-integration-token-at-least-32-characters\",\"projects\":{},\"applications\":[]}");
             java.nio.file.Files.setPosixFilePermissions(config, java.nio.file.attribute.PosixFilePermissions.fromString("rw-------"));
             var output = directory.resolve("ready.log");
-            var process = new ProcessBuilder("python3", "../mac-bridge/bridge.py", "--config", config.toString(), "--database", directory.resolve("calls.sqlite").toString(), "--port", "0")
+            var process = new ProcessBuilder("python3", bridgeScript().toString(), "--config", config.toString(), "--database", directory.resolve("calls.sqlite").toString(), "--port", "0")
                 .redirectErrorStream(true).redirectOutput(output.toFile()).start();
             String ready = "";
             long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(5);
@@ -263,11 +267,9 @@ class InboxFlowTest {
 
     @AfterAll static void closeHaloFixture() throws Exception {
         HALO.stop(0); MODEL.stop(0); MEMORY.stop(0);
-        if (BRIDGE != null) {
-            BRIDGE.process().destroy(); BRIDGE.process().waitFor(3, TimeUnit.SECONDS);
-            try (var files = java.nio.file.Files.walk(BRIDGE.directory())) {
-                for (var file : files.sorted(java.util.Comparator.reverseOrder()).toList()) java.nio.file.Files.deleteIfExists(file);
-            }
+        BRIDGE.process().destroy(); BRIDGE.process().waitFor(3, TimeUnit.SECONDS);
+        try (var files = java.nio.file.Files.walk(BRIDGE.directory())) {
+            for (var file : files.sorted(java.util.Comparator.reverseOrder()).toList()) java.nio.file.Files.deleteIfExists(file);
         }
     }
 
@@ -300,9 +302,9 @@ class InboxFlowTest {
         p.add("nexus.memory.peer", () -> "nexus-pet-tests");
         p.add("nexus.memory.tick-ms", () -> "100");
         p.add("nexus.memory.maintenance-ms", () -> "100");
-        p.add("nexus.bridge.enabled", () -> BRIDGE == null ? "false" : "true");
-        p.add("nexus.bridge.url", () -> BRIDGE == null ? "" : "http://127.0.0.1:" + BRIDGE.port() + "/");
-        p.add("nexus.bridge.token", () -> BRIDGE == null ? "" : "bridge-integration-token-at-least-32-characters");
+        p.add("nexus.bridge.enabled", () -> "true");
+        p.add("nexus.bridge.url", () -> "http://127.0.0.1:" + BRIDGE.port() + "/");
+        p.add("nexus.bridge.token", () -> "bridge-integration-token-at-least-32-characters");
         p.add("nexus.tools.tick-ms", () -> "100");
         p.add("nexus.automation.tick-ms", () -> "100");
     }
@@ -383,7 +385,6 @@ class InboxFlowTest {
 
     @Test
     void toolJobsUseTheRealBridgeAndBindConfirmationToExactArguments() throws Exception {
-        org.junit.jupiter.api.Assumptions.assumeTrue(BRIDGE != null, "Requires ../mac-bridge/bridge.py sibling checkout");
         var tools = request("GET", "/api/v1/tools", "", TOKEN);
         assertThat(tools.statusCode()).isEqualTo(200);
         assertThat(json.readTree(tools.body()).path("state").asText()).isEqualTo("ready");
