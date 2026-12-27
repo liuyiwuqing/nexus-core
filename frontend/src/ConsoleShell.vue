@@ -153,9 +153,11 @@ function selectDevice(value: string) {
             刷新
           </NButton>
           <span class="topbar-divider connection-divider" aria-hidden="true"></span>
-          <span class="connection-status" :class="connected ? 'connected' : 'disconnected'">
-            <i></i>
-            {{ connected ? '消息连接正常' : '消息连接不可用' }}
+          <span class="connection-status" :class="connected ? 'connected' : 'disconnected'"
+            :title="connected ? '消息连接正常' : '消息连接不可用'"
+            :aria-label="connected ? '消息连接正常' : '消息连接不可用'">
+            <i aria-hidden="true"></i>
+            <span class="connection-text">{{ connected ? '消息连接正常' : '消息连接不可用' }}</span>
           </span>
           <span class="session-role">{{ roleName }}</span>
           <ThemeToggle />

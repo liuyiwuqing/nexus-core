@@ -92,6 +92,7 @@ small { font-size: var(--text-sm); font-weight: 400; }
 .login-card > p:not(.inline-error) { font-size: var(--text-base); color: var(--muted); }
 .token-label { margin-top: var(--space-8); }
 .login-card > small { display: block; margin-top: 20px; font-size: var(--text-sm); text-align: center; }
+.login-version { margin-top: var(--space-2); font-size: var(--text-xs); color: var(--muted); letter-spacing: .03em; text-align: center; font-variant-numeric: tabular-nums; }
 .login-card .inline-error { margin: 0 0 16px; }
 /* 装饰例外：登录插画底板，不参与语义色与状态色体系。 */
 .pet-illustration { display: flex; align-items: center; justify-content: center; width: 250px; height: 210px; border: 10px solid var(--divider); border-bottom-width: 24px; border-radius: 55px; background: var(--accent-soft-weak); transform: rotate(-5deg); }
@@ -100,9 +101,12 @@ small { font-size: var(--text-sm); font-weight: 400; }
 .app-layout { display: grid; grid-template-columns: var(--sidebar-w) minmax(0, 1fr); min-height: 100dvh; }
 .sidebar { position: sticky; top: 0; height: 100dvh; padding: var(--space-5) var(--space-3) var(--space-4); display: flex; flex-direction: column; background: var(--surface); border-right: 1px solid var(--border); overflow-y: auto; }
 .sidebar .brand { padding: 0 10px; margin-bottom: var(--space-6); }
-.sidebar nav { display: flex; flex-direction: column; gap: var(--space-5); }
-.nav-group-label { padding: 0 12px; margin-bottom: var(--space-1); font-size: var(--text-xs); font-weight: 600; color: var(--muted); letter-spacing: .06em; }
-.nav-group button.n-button { justify-content: flex-start; height: 38px; padding-inline: var(--space-3); margin-top: 1px; }
+.sidebar nav { display: flex; flex-direction: column; gap: var(--space-4); }
+.nav-group + .nav-group { padding-top: var(--space-3); border-top: 1px solid var(--divider); }
+.nav-group-label { padding: 0 12px; margin-bottom: var(--space-2); font-size: var(--text-xs); font-weight: 600; color: var(--muted); letter-spacing: .06em; }
+.nav-group button.n-button { position: relative; justify-content: flex-start; height: 38px; padding-inline: var(--space-3); margin-top: 1px; }
+/* 当前页在侧栏留一条 3px 的定位条：只作位置提示，颜色/文字仍由 Naive 主题的选中态负责。 */
+.nav-group button.n-button.active::before { content: ""; position: absolute; left: 0; top: 50%; width: 3px; height: 18px; margin-top: -9px; border-radius: 0 var(--radius-pill) var(--radius-pill) 0; background: var(--accent); }
 .nav-group .n-button__content { min-width: 0; }
 /* 桌面侧栏折叠：只收起视觉文字，名称仍留在 DOM 里供读屏与悬停提示使用。
    折叠宽度由 --sidebar-w-collapsed 决定，移动端仍走抽屉而不是这条规则。 */
@@ -126,6 +130,12 @@ small { font-size: var(--text-sm); font-weight: 400; }
 .sidebar-logout { width: 100%; }
 .app-layout.is-collapsed .sidebar-logout { width: var(--control-h); }
 .local-indicator { display: block; font-size: var(--text-sm); color: var(--muted); margin-bottom: 0; }
+/* 版本号固定在侧栏底部：清晰可辨但弱于导航与账号操作；折叠侧栏只保留短版本。 */
+.sidebar-version { margin: var(--space-2) 0 0; font-size: var(--text-xs); color: var(--muted); letter-spacing: .02em; line-height: 1.5; text-align: center; font-variant-numeric: tabular-nums; }
+.sidebar-version .version-short { display: none; }
+.app-layout.is-collapsed .sidebar-version { margin-top: 0; }
+.app-layout.is-collapsed .sidebar-version .version-full { display: none; }
+.app-layout.is-collapsed .sidebar-version .version-short { display: inline; }
 .workspace { min-width: 0; }
 /* 单层页头：页面位置、设备视图与全局动作同处一行。原 62px 工具栏整条并入这里 ——
    它只放了三个控件，却让每个页面的内容起点下移 62px，移动端吸顶合计 125px。 */
@@ -446,6 +456,18 @@ button.mobile-menu { display: none; }
   .message-detail { padding: var(--space-4); }
   .device-view { width: 148px; flex-basis: 148px; }
   .topbar { gap: var(--space-3); }
+}
+
+/* 761–920px：侧栏仍占 208px，顶栏设备选择、接入引导、刷新与状态挤不进一行。
+   收缩设备选择宽度，连接状态只留状态点（文字仍在 DOM，由 title/aria-label 说明），
+   角色胶囊隐藏（侧栏底部同一信息可见）；≤760px 继续走下方手机布局。 */
+@media (max-width: 920px) {
+  .connection-text { display: none; }
+  .connection-status { gap: 0; }
+  .session-role { display: none; }
+  .device-view { width: 128px; flex-basis: 128px; }
+  .topbar { gap: var(--space-3); }
+  .topbar-divider { margin: 0 var(--space-1); }
 }
 
 @media (max-width: 760px) {

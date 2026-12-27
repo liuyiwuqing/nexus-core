@@ -31,6 +31,7 @@ const PetPanel = asyncPanel('pet');
 const MemoryPanel = asyncPanel('memory');
 const OverviewPanel = asyncPanel('overview');
 
+const appVersion = __APP_VERSION__;
 const role=ref<Role>('viewer');provide('role',role);
 const showGuide=ref(false),selectedDevice=ref(''),eventsConnected=ref(false);
 // 顶栏设备选择器：默认清单可能不含搜索选中的设备，单独保留记录，避免整表刷新把选择清空。
@@ -747,6 +748,7 @@ onUnmounted(() => { authChanges?.close(); document.removeEventListener('visibili
         {{ loggingOut ? '正在退出…' : loading ? '正在连接…' : '进入消息中心' }}
       </NButton>
       <small>未提交内容仅保留在当前页面。</small>
+      <div class="login-version">NEXUS 管理台 · v{{ appVersion }}</div>
       <NButton v-if="restoreFailed" attr-type="button" class="text-button" :disabled="loading" @click="restoring=true;restoreSession()">重试恢复登录</NButton>
     </ConsoleForm>
   </main>

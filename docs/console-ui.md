@@ -313,3 +313,39 @@ CONSOLE-25 最终：22 组浏览器 1038 次检查通过（状态矩阵 125，�
 卡片请求从只含指标的 `historyFocus` 泛化为 `focus`（目标区块 + 可选指标 + 请求序号），「网络趋势」与断线次数共用同一面板与序号；正常设置、升级、待发撤销、删除与关闭面板都会清空请求。目标区块在数据或断线记录到达后按 `post` 时机只展开一次，之后仍可手动收起，3 秒快照轮询不会重新弹出；入口的 `aria-expanded` 只在对应区块由卡片打开时为真，收起面板后复位。
 
 验证（2026-11-20，本机 macOS/Docker）：`npm run check`（`vue-tsc` + 74 个样式 token）与 `npm run build` 通过；04 管理台浏览器专项新增 3 项断言（关闭面板后入口状态复位、点击断线次数重新打开面板并展开记录、记录条数保持 3 条），共 98 项通过；既有网络趋势、队列、设置、遥测、凭据与记忆检查保持通过。夹具为真实 Vue 产物 + 回环 RAM HTTP，不连接真实 CORE、PostgreSQL、Broker 或设备。
+
+
+## 版本号、响应式顶栏与侧栏层级（2026-12-27 · CONSOLE-26）
+
+本轮只做界面收口，不改 API、权限、轮询、确认流程、字段与业务状态机；沿用既有 Naive 组件、`theme.ts` 与 `style.css` 的 83 个 token（不新增 hex / token）。
+
+### 现状复核与优化要点
+
+| # | 观察 | 理由 | 本轮处置 |
+| --- | --- | --- | --- |
+| 1 | `761–920px` 顶栏溢出：实测 860px 文档宽 882px（+22）、800px 874px（+74）、761px 869px（+108）；900px 顶栏工具条内部已被压到 557px 而内容需 564px | 侧栏仍占 208px，设备视图、接入引导、刷新、连接状态、角色与主题挤不进一行；会出现页面横向滚动或内容被截 | **已改**：`≤920px` 设备视图 148→128px、分隔线/间距收窄、连接状态保留圆点并隐藏文字（`title`/`aria-label` 仍在 DOM）、隐藏顶栏角色胶囊（侧栏底部仍显示同一角色）；`≤760px` 原手机布局不变 |
+| 2 | 界面没有版本号 | 反馈问题时需要确认页面版本；放在顶栏会挤占操作区，放在内容区每页重复 | **已改**：构建期从 `package.json` 注入 `__APP_VERSION__`；侧栏底部 `管理台 v0.1.0`（折叠只显示 `v0.1.0`，`title` 含完整说明），登录卡片底部 `NEXUS 管理台 · v0.1.0`；不手写版本常量、不新增接口 |
+| 3 | 侧栏三组导航只有空白间隔，当前项仅靠 Naive 选中底色区分 | 分组边界与当前页在长侧栏里扫描成本偏高，暗色下尤甚 | **已改**：组间增加 1px `--divider` 分隔线与 12px 上内距；当前项左侧增加 3×18px `--accent` 定位条（不改变 Naive 选中底色、文字与 `aria-current`；折叠态保留，不占文字位置） |
+| 4 | 登录页与内容区的字号/颜色/按钮/状态提示/表格卡片化/焦点环 | CONSOLE-15/21–25 已完成 token 化与统一，复核未发现新的硬编码色或字号漂移 | **不改**：避免为改而改破坏既有断言与视觉基线 |
+| 5 | 设备单卡在宽网格中固定约 290px，右侧留白 | 多设备时 `auto-fill` 保证密度；改成拉伸会让单卡过宽、并影响既有卡片尺寸断言 | 保留；若需要可按“设备数=1 时单列居中”另立任务 |
+| 6 | `App.vue` 898 行单壳、面板状态仍集中在组合根 | 影响维护性但不属于界面层问题，拆分需单独回归请求/竞态/焦点 | 延后到架构项，不在本轮改 |
+| 7 | `/api/v1/status` 未含 CORE 服务端版本 | 需引入 Maven build-info 或清单读取并调整接口契约；本轮展示的是管理台构建版本，已满足页面识别需求 | 暂缓；如需同时展示 CORE 版本，另立接口小项 |
+| 8 | `≤920px` 连接状态只剩圆点 | 状态文字隐藏后依赖悬停标题与读屏标签；错误横幅与页面提示仍覆盖失败事实 | 有意取舍；若后续顶栏再增按钮，应同时下调 920px 断点 |
+
+### 改动范围
+
+- `frontend/vite.config.ts`：`define.__APP_VERSION__` 从 `frontend/package.json` 注入；`frontend/tsconfig.json` 开 `resolveJsonModule`；新增 `frontend/src/env.d.ts` 声明该构建常量。
+- `frontend/src/ConsoleNavigation.vue`：侧栏底部新增 `.sidebar-version`（全称/短版本两个 span），只读展示，不参与权限与会话。
+- `frontend/src/ConsoleShell.vue`：`.connection-status` 拆出 `.connection-text` 包裹并补 `title`/`aria-label`，保持原有 `connected` class 与文案。
+- `frontend/src/App.vue`：登录卡片底部 `.login-version`；脚本读取 `__APP_VERSION__`。
+- `frontend/src/style.css`：导航组分隔线与选中定位条、版本字号/位置、`≤920px` 顶栏响应式规则；全部复用既有 token。
+
+### 验证（本机，构建产物 + 环回 RAM 夹具）
+
+- `npm --prefix frontend run check`：`vue-tsc` 与 83 个 token 检查通过；`npm --prefix frontend run build` 通过（入口 JS 295.72 kB / gzip 78.83 kB）。
+- 真实 Vue 构建产物 + `overview_ui_fixture.py`（回环 RAM，不连 CORE/数据库/Broker；本地 headless Chrome）：
+  - 版本文案：登录页 `NEXUS 管理台 · v0.1.0`、侧栏展开 `管理台 v0.1.0`、折叠 `v0.1.0`（宽 35px、位于 64px 侧栏内、距退出按钮 8px）；选中项 `::before` 为 3×18px `--accent`。
+  - 宽度 1440/1280/1150/1024/960/921/920/900/860/800/761/390：文档 `scrollWidth == clientWidth`，顶栏无内部溢出；`≤920` 时 `.connection-text` 与 `.session-role` 计算样式为 `display:none`，工具条内容宽 392px。
+  - 十二个导航页在 1440/921/920/800/761 宽度下逐页切换，横向溢出 0；390px 手机登录与管理台页无横向溢出、侧栏隐藏。
+  - 暗色主题截图复核版本号与定位条可读（`--muted`/`--accent` token 生效）。
+- 边界：本轮没有跑通 04 仓的 `ego-browser` 系列脚本（环境报 “ego-browser blocks CDP access to all extensions by default”，与本改动无关）；上述浏览器证据来自本地 `playwright-core` + Chrome 独立脚本，不能替代跨仓浏览器回归与目标机视觉验收。未改 Java 与数据库，未运行 `tools/run_local.py build`、远程 CI 与生产部署。

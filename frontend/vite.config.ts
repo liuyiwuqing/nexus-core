@@ -1,7 +1,10 @@
 import { defineConfig } from 'vite';
 import vue from '@vitejs/plugin-vue';
+// 管理台版本号来自 package.json，构建时注入为字面量；不在页面里手写，避免与发布物漂移。
+import packageJson from './package.json';
 
 export default defineConfig({
+  define: { __APP_VERSION__: JSON.stringify(packageJson.version) },
   plugins: [{
     name: 'vueuc-nonce-styles',
     enforce: 'pre',

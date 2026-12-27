@@ -9,6 +9,8 @@ import { prefetchTab } from './panels';
 const props = defineProps<{ tab: Tab; role: Role; collapsed?: boolean }>();
 defineEmits<{ navigate: [tab: Tab]; logout: []; toggleCollapse: [] }>();
 const groups = computed(() => visibleNavigation(props.role));
+/* 版本号取自构建产物（package.json），只作环境识别；不参与权限或会话状态。 */
+const version = __APP_VERSION__;
 </script>
 
 <template>
@@ -40,6 +42,9 @@ const groups = computed(() => visibleNavigation(props.role));
         aria-label="退出登录" :title="collapsed ? '退出登录' : undefined" @click="$emit('logout')">
         <template #icon><LogOut :size="16" /></template><span class="nav-label">退出登录</span>
       </NButton>
+      <p class="sidebar-version" :title="`NEXUS 管理台版本 v${version}`">
+        <span class="version-full">管理台 v{{ version }}</span><span class="version-short">v{{ version }}</span>
+      </p>
     </div>
   </aside>
 </template>
